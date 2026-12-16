@@ -204,6 +204,7 @@ export async function renderLibrary(mount, { store, api, navigate }) {
             { label: 'Open', onclick: () => onOpen(w.file) },
             { label: 'Clone', onclick: () => onClone(w.file) },
             { label: 'Share preview link', onclick: () => onSharePreview(w) },
+            { label: 'Publish', onclick: () => onPublish(w) },
           ]),
           { label: 'Rename file', onclick: () => onRename(w.file) },
           { label: 'Move to…', onclick: () => moveOne(w.file) },
@@ -330,6 +331,15 @@ export async function renderLibrary(mount, { store, api, navigate }) {
     } catch (_) {
       toast('Could not copy automatically. Preview link: ' + link, 'info');
     }
+  }
+  /** Build the SCORM zip for a saved workbook and download it. */
+  async function onPublish(w) {
+    try {
+      const wb = await api.getWorkbook(w.file);
+      const { blob, filename } = await api.publishZip(wb);
+      downloadBlob(blob, filename);
+      toast('Published ' + w.title, 'success');
+    } catch (err) { toast('Publish failed: ' + err.message, 'error'); }
   }
   async function onDelete(file) {
     if (!(await confirmDialog('Delete this saved workbook? This cannot be undone.'))) return;
