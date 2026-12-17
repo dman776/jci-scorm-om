@@ -145,9 +145,10 @@ export async function renderLibrary(mount, { store, api, navigate }) {
       n ? h('span.lib-selcount', `${plural(n, 'workbook')} selected`) : null,
       n ? menuWrap(h('button.btn.small', { type: 'button', html: 'Move to folder ' + ICON_CARET }),
         targets.map((t) => ({ label: t.label, depth: t.depth, onclick: () => onMoveSelected(t.folder) })), 'left') : null,
+      n ? h('button.btn.small', { type: 'button', onclick: onPublishSelected }, 'Publish selected') : null,
       n ? h('button.btn.small.ghost.danger-text', { type: 'button', onclick: onDeleteSelected }, 'Delete selected') : null,
       n ? h('button.link-btn', { type: 'button', onclick: () => { selected.clear(); renderTree(); } }, 'Clear') : null,
-      n ? null : h('span.muted.lib-selhint', 'Tick workbooks (or a whole folder) to move several at once.'),
+      n ? null : h('span.muted.lib-selhint', 'Tick workbooks (or a whole folder) to move, publish or delete several at once.'),
     ]);
   }
 
@@ -340,6 +341,26 @@ export async function renderLibrary(mount, { store, api, navigate }) {
       downloadBlob(blob, filename);
       toast('Published ' + w.title, 'success');
     } catch (err) { toast('Publish failed: ' + err.message, 'error'); }
+  }
+  /** Build and download a SCORM zip for every ticked workbook, one after another. */
+  async function onPublishSelected() {
+    const byFile = new Map(items.map((w) => [w.file, w]));
+    const picked = [...selected].map((f) => byFile.get(f)).filter(Boolean);
+    const targets = picked.filter((w) => !w.unreadable);
+    const failed = picked.filter((w) => w.unreadable).map((w) => `${w.title} (not readable)`);
+    let done = 0;
+    for (const w of targets) {
+      try {
+        const wb = await api.getWorkbook(w.file);
+        const { blob, filename } = await api.publishZip(wb);
+        downloadBlob(blob, filename);
+        done++;
+        // Give the browser a beat so it treats these as separate downloads.
+        await new Promise((r) => setTimeout(r, 400));
+      } catch (err) { failed.push(`${w.title} (${err.message})`); }
+    }
+    if (done) toast(`Published ${plural(done, 'workbook')}`, 'success');
+    if (failed.length) toast(`Not published: ${failed.join('; ')}`, 'error');
   }
   async function onDelete(file) {
     if (!(await confirmDialog('Delete this saved workbook? This cannot be undone.'))) return;
